@@ -6,15 +6,14 @@ import { ObjectId } from "mongodb";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> } // <-- important
 ) {
-  const session = await getServerSession(authOptions);
+  const { id } = await context.params; // <-- await params
 
+  const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const { id } = params;
 
   let objectId: ObjectId;
   try {
@@ -29,30 +28,31 @@ export async function PATCH(
   const client = await clientPromise;
   const db = client.db();
 
-  const result = await db.collection("tasks").findOneAndUpdate(
-    { _id: objectId, userEmail: session.user.email },
-    { $set: { completed, updatedAt: new Date() } },
-    { returnDocument: "after" }
-  );
+  const result = await db
+    .collection("tasks")
+    .findOneAndUpdate(
+      { _id: objectId, userEmail: session.user.email },
+      { $set: { completed, updatedAt: new Date() } },
+      { returnDocument: "after" }
+    );
 
-  if (!result) {
+  if (!result.value) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json(result);
+  return NextResponse.json(result.value);
 }
 
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> } // <-- important
 ) {
-  const session = await getServerSession(authOptions);
+  const { id } = await context.params; // <-- await params
 
+  const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const { id } = params;
 
   let objectId: ObjectId;
   try {
@@ -74,5 +74,3 @@ export async function DELETE(
 
   return NextResponse.json({ ok: true });
 }
-
-

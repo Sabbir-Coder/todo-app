@@ -4,18 +4,31 @@ import { authOptions } from "../api/auth/[...nextauth]/route";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { revalidatePath } from "next/cache";
+import { TrashIcon } from "lucide-react";
 
-async function getTasks(userEmail: string) {
+type Task = {
+  _id: string;
+  title: string;
+  completed: boolean;
+  userEmail: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+async function getTasks(userEmail: string): Promise<Task[]> {
   const client = await clientPromise;
   const db = client.db();
 
   const tasks = await db
-    .collection("tasks")
+    .collection<Task>("tasks")
     .find({ userEmail })
     .sort({ createdAt: -1 })
     .toArray();
 
-  return JSON.parse(JSON.stringify(tasks));
+  return tasks.map((task) => ({
+    ...task,
+    _id: task._id.toString(),
+  }));
 }
 
 export default async function TasksPage() {
@@ -72,10 +85,12 @@ async function toggleTask(id: string, completed: boolean, userEmail: string) {
   const client = await clientPromise;
   const db = client.db();
 
-  await db.collection("tasks").updateOne(
-    { _id: new ObjectId(id), userEmail },
-    { $set: { completed, updatedAt: new Date() } }
-  );
+  await db
+    .collection("tasks")
+    .updateOne(
+      { _id: new ObjectId(id), userEmail },
+      { $set: { completed, updatedAt: new Date() } }
+    );
 
   revalidatePath("/tasks");
 }
@@ -85,16 +100,12 @@ async function deleteTask(id: string, userEmail: string) {
   const client = await clientPromise;
   const db = client.db();
 
-  await db
-    .collection("tasks")
-    .deleteOne({ _id: new ObjectId(id), userEmail });
+  await db.collection("tasks").deleteOne({ _id: new ObjectId(id), userEmail });
 
   revalidatePath("/tasks");
 }
 
 function TaskForm({ userEmail }: { userEmail: string }) {
-  const create = createTask.bind(null, /* formData */ undefined as any, userEmail);
-
   async function action(formData: FormData) {
     "use server";
     await createTask(formData, userEmail);
@@ -105,7 +116,7 @@ function TaskForm({ userEmail }: { userEmail: string }) {
       <input
         name="title"
         placeholder="Add a new task..."
-        className="flex-1 rounded-xl border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-zinc-400"
+        className="flex-1 text-black rounded-xl border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-500"
       />
       <button
         type="submit"
@@ -117,7 +128,7 @@ function TaskForm({ userEmail }: { userEmail: string }) {
   );
 }
 
-function TaskList({ tasks, userEmail }: { tasks: any[]; userEmail: string }) {
+function TaskList({ tasks, userEmail }: { tasks: Task[]; userEmail: string }) {
   if (!tasks.length) {
     return (
       <p className="text-sm text-zinc-500">
@@ -138,11 +149,12 @@ function TaskList({ tasks, userEmail }: { tasks: any[]; userEmail: string }) {
 
   return (
     <ul className="space-y-2">
-      {tasks.map((task) => (
+      {tasks.map((task, index) => (
         <li
           key={task._id}
           className="flex items-center justify-between rounded-xl border border-zinc-100 px-3 py-2"
         >
+          <p className="text-sm text-zinc-500 mr-3"> {index + 1}.</p>
           <form
             action={toggle.bind(null, task._id.toString(), !task.completed)}
             className="flex flex-1 items-center gap-2"
@@ -163,12 +175,20 @@ function TaskList({ tasks, userEmail }: { tasks: any[]; userEmail: string }) {
               {task.title}
             </span>
           </form>
+          <p className="text-sm text-zinc-500 mr-3 border-r-2 border-zinc-300 pr-3">
+            {" "}
+            {task.createdAt.toLocaleString()}.
+          </p>
+
           <form action={remove.bind(null, task._id.toString())}>
             <button
               type="submit"
-              className="text-xs text-red-500 hover:text-red-600"
+              className="group flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700"
             >
-              Delete
+              <TrashIcon
+                className="h-5 w-5 rounded-full p-0.5 transition-colors text-red-500 fill-transparent group-hover:text-white group-hover:fill-current group-hover:bg-red-600"
+                strokeWidth={2}
+              />
             </button>
           </form>
         </li>
@@ -176,5 +196,3 @@ function TaskList({ tasks, userEmail }: { tasks: any[]; userEmail: string }) {
     </ul>
   );
 }
-
-

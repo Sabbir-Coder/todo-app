@@ -50,7 +50,8 @@ export async function POST(req: NextRequest) {
 
   const result = await db.collection("tasks").insertOne(task);
 
-  return NextResponse.json({ ...task, _id: result.insertedId }, { status: 201 });
+  return NextResponse.json(
+    { ...task, _id: result.insertedId },
+    { status: 201 }
+  );
 }
-
-
