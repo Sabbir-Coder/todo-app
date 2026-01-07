@@ -13,7 +13,7 @@ export default function LoginPage() {
           Sign in with your Google account to manage your tasks.
         </p>
         <button
-          onClick={() => signIn("google")}
+          onClick={() => signIn("google", { callbackUrl: "/" })}
           className="flex w-full items-center justify-center rounded-full bg-black px-4 py-3 text-sm font-medium text-white transition hover:bg-zinc-800"
         >
           Continue with Google
@@ -22,5 +22,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-

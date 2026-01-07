@@ -7,16 +7,19 @@ if (!process.env.MONGODB_URI) {
 const uri = process.env.MONGODB_URI;
 const options = {};
 
-let client: MongoClient;
-let clientPromise: Promise<MongoClient>;
+type MongoGlobal = {
+  _mongoClientPromise?: Promise<MongoClient>;
+};
 
-if (!(global as any)._mongoClientPromise) {
+const globalWithMongo = global as typeof globalThis & MongoGlobal;
+
+let client: MongoClient;
+
+if (!globalWithMongo._mongoClientPromise) {
   client = new MongoClient(uri!, options);
-  (global as any)._mongoClientPromise = client.connect();
+  globalWithMongo._mongoClientPromise = client.connect();
 }
 
-clientPromise = (global as any)._mongoClientPromise;
+const clientPromise: Promise<MongoClient> = globalWithMongo._mongoClientPromise;
 
 export default clientPromise;
-
-

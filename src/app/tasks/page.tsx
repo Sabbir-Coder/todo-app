@@ -2,6 +2,8 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "../api/auth/[...nextauth]/route";
 import clientPromise from "@/lib/mongodb";
+import { ObjectId } from "mongodb";
+import { revalidatePath } from "next/cache";
 
 async function getTasks(userEmail: string) {
   const client = await clientPromise;
@@ -37,29 +39,69 @@ export default async function TasksPage() {
           </div>
         </header>
 
-        <TaskForm />
-        <TaskList tasks={tasks} />
+        <TaskForm userEmail={session.user.email} />
+        <TaskList tasks={tasks} userEmail={session.user.email} />
       </main>
     </div>
   );
 }
 
-function TaskForm() {
-  async function createTask(formData: FormData) {
-    "use server";
-    const title = formData.get("title");
+async function createTask(formData: FormData, userEmail: string) {
+  "use server";
 
-    await fetch(`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/api/tasks`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ title }),
-    });
+  const title = String(formData.get("title") || "").trim();
+  if (!title) return;
+
+  const client = await clientPromise;
+  const db = client.db();
+
+  const now = new Date();
+  await db.collection("tasks").insertOne({
+    title,
+    completed: false,
+    userEmail,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  revalidatePath("/tasks");
+}
+
+async function toggleTask(id: string, completed: boolean, userEmail: string) {
+  "use server";
+  const client = await clientPromise;
+  const db = client.db();
+
+  await db.collection("tasks").updateOne(
+    { _id: new ObjectId(id), userEmail },
+    { $set: { completed, updatedAt: new Date() } }
+  );
+
+  revalidatePath("/tasks");
+}
+
+async function deleteTask(id: string, userEmail: string) {
+  "use server";
+  const client = await clientPromise;
+  const db = client.db();
+
+  await db
+    .collection("tasks")
+    .deleteOne({ _id: new ObjectId(id), userEmail });
+
+  revalidatePath("/tasks");
+}
+
+function TaskForm({ userEmail }: { userEmail: string }) {
+  const create = createTask.bind(null, /* formData */ undefined as any, userEmail);
+
+  async function action(formData: FormData) {
+    "use server";
+    await createTask(formData, userEmail);
   }
 
   return (
-    <form action={createTask} className="mb-6 flex gap-2">
+    <form action={action} className="mb-6 flex gap-2">
       <input
         name="title"
         placeholder="Add a new task..."
@@ -75,13 +117,23 @@ function TaskForm() {
   );
 }
 
-function TaskList({ tasks }: { tasks: any[] }) {
+function TaskList({ tasks, userEmail }: { tasks: any[]; userEmail: string }) {
   if (!tasks.length) {
     return (
       <p className="text-sm text-zinc-500">
         You don&apos;t have any tasks yet. Add one above.
       </p>
     );
+  }
+
+  async function toggle(id: string, completed: boolean) {
+    "use server";
+    await toggleTask(id, completed, userEmail);
+  }
+
+  async function remove(id: string) {
+    "use server";
+    await deleteTask(id, userEmail);
   }
 
   return (
@@ -91,13 +143,34 @@ function TaskList({ tasks }: { tasks: any[] }) {
           key={task._id}
           className="flex items-center justify-between rounded-xl border border-zinc-100 px-3 py-2"
         >
-          <span
-            className={`text-sm ${
-              task.completed ? "text-zinc-400 line-through" : "text-zinc-800"
-            }`}
+          <form
+            action={toggle.bind(null, task._id.toString(), !task.completed)}
+            className="flex flex-1 items-center gap-2"
           >
-            {task.title}
-          </span>
+            <button
+              type="submit"
+              className={`h-4 w-4 rounded border ${
+                task.completed
+                  ? "border-green-500 bg-green-500"
+                  : "border-zinc-300"
+              }`}
+            />
+            <span
+              className={`text-sm ${
+                task.completed ? "text-zinc-400 line-through" : "text-zinc-800"
+              }`}
+            >
+              {task.title}
+            </span>
+          </form>
+          <form action={remove.bind(null, task._id.toString())}>
+            <button
+              type="submit"
+              className="text-xs text-red-500 hover:text-red-600"
+            >
+              Delete
+            </button>
+          </form>
         </li>
       ))}
     </ul>
